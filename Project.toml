@@ -1,0 +1,7 @@
+name = "TreeDedispersion"
+uuid = "5e5ebbd1-75fa-416e-b343-8cebd9f4550e"
+authors = ["Ujjwal Panda <ujjwalpanda97@gmail.com> and contributors"]
+version = "0.0.1"
+
+[compat]
+julia = "1.9"
