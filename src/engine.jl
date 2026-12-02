@@ -62,7 +62,7 @@ size of `Y`.
 function level!(out::AbstractMatrix{A}, X::AbstractMatrix, plan::TreePlan, i::Int) where {A}
     N, n = plan.ntree, plan.nstages
     m = n ÷ 2
-    G, H = 1 << m, 1 << (n - m)
+    G = 1 << m
     k₀ = kmin(plan, i)
     nout = size(out, 1)
     T = chunksize(N)

@@ -223,8 +223,8 @@ end
         # Lazy transposes of time-first blocks are taken as is.
         reset!(sd)
         It = permutedims(I)
-        outs = [process!(sd, transpose(It[t:min(t + nb - 1, end), :])) for t ∈ 1:nb:size(It, 1)]
-        @test [reduce(vcat, getindex.(outs, i)) for i ∈ 1:L] == ref
+        touts = [process!(sd, transpose(It[t:min(t + nb - 1, end), :])) for t ∈ 1:nb:size(It, 1)]
+        @test [reduce(vcat, getindex.(touts, i)) for i ∈ 1:L] == ref
     end
 
     @testset "streaming 8-bit data" begin
