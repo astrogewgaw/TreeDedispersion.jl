@@ -1,7 +1,7 @@
 name = "TreeDedispersion"
 uuid = "5e5ebbd1-75fa-416e-b343-8cebd9f4550e"
 authors = ["Ujjwal Panda <ujjwalpanda97@gmail.com>"]
-version = "0.0.1"
+version = "0.1.0"
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"

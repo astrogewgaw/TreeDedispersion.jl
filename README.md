@@ -39,9 +39,9 @@ using TreeDedispersion
 # fₕ: centre of the highest channel (MHz), Δf: total bandwidth (MHz),
 # δt: sampling time (s).
 
-DMTs = dedisp(I, fₕ, Δf, δt)                    # one matrix per level
-DMTs = dedisp(I, fₕ, Δf, δt; dmₕ = 1000.0)      # enough levels to reach DM 1000
-DMTs = dedisp(I, fₕ, Δf, δt; regrid = false)    # straight lines, as in SIGPROC
+DMTs = treedd(I, fₕ, Δf, δt)                    # one matrix per level
+DMTs = treedd(I, fₕ, Δf, δt; dmₕ = 1000.0)      # enough levels to reach DM 1000
+DMTs = treedd(I, fₕ, Δf, δt; regrid = false)    # straight lines, as in SIGPROC
 ```
 
 Unlike direct or subband dedispersion, the tree sets its own DMs. At level 1, output $k$ is at DM $k \, \delta \mathrm{DM}$, where $\delta \mathrm{DM}$ is the DM whose delay across the band is one sample; at level $i$, the step is $2^{i - 1} \delta \mathrm{DM}$. `dms(plan, i)` gives the DMs of level `i`, one per column of its output. The number of rows, `ntree`, defaults to the next power of two from the number of channels. Raising it means fewer channels share a row near the top of the band, where channels are closest together in $\nu^{-2}$. With `regrid = false`, channel $c$ is row $c - 1$, and the output is the same, sample for sample, as SIGPROC's `taylor_flt`.
@@ -52,18 +52,18 @@ The tree runs on a tiled, SIMD-vectorised and multithreaded engine. It splits a 
 
 ```julia
 plan = TreePlan(fₕ, Δf, nf, δt; ntree = 1024, nlevels = 3)
-outs = dedisp(I, plan)                      # outs[i]: nsamples(plan, nt, i) × ndms(plan, i)
-dedisp!(outs, I, plan)                      # in place
+outs = treedd(I, plan)                      # outs[i]: nsamples(plan, nt, i) × ndms(plan, i)
+treedd!(outs, I, plan)                      # in place
 dms(plan, 2)                                # the DMs of level 2
 ```
 
 The engine reads each channel's samples contiguously, so an `nf × nt` matrix is transposed once before dedispersion. If your data is already stored time-first (`nt × nf`, as `It`), pass it as a lazy transpose, `transpose(It)` or `It'`, and no copy is made:
 
 ```julia
-outs = dedisp(transpose(It), plan)
+outs = treedd(transpose(It), plan)
 ```
 
-To dedisperse a long observation block by block, use a `TreeDedisperser`. It keeps the samples that later outputs still need between blocks, at every level. Stacked in order, its outputs are exactly what `dedisp` gives on the whole observation:
+To dedisperse a long observation block by block, use a `TreeDedisperser`. It keeps the samples that later outputs still need between blocks, at every level. Stacked in order, its outputs are exactly what `treedd` gives on the whole observation:
 
 ```julia
 td = TreeDedisperser(plan, UInt8)           # buffers the input as UInt8

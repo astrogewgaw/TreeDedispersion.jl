@@ -3,7 +3,7 @@
 
 Tree dedispersion of a stream of data, block by block. Feed it blocks with
 [`process!`](@ref); the outputs at each level, stacked in order, are exactly
-what [`dedisp`](@ref) gives on the whole stream at once.
+what [`treedd`](@ref) gives on the whole stream at once.
 
 The input samples that later outputs still need are kept between blocks, in a
 buffer of eltype `T` at level 1, and of the summing type at coarser levels.

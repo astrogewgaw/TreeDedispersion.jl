@@ -174,7 +174,7 @@ function combine!(out::AbstractMatrix{A}, Y::AbstractMatrix{A}, m::Int, n′::In
 end
 
 """
-    dedisp!(outs, I, plan::TreePlan)
+    treedd!(outs, I, plan::TreePlan)
 
 Tree dedispersion of the `nf × nt` dynamic spectrum `I` at every level of
 `plan`, into `outs[i]`, of size `nsamples(plan, nt, i) × ndms(plan, i)`, for
@@ -189,27 +189,27 @@ unless it is a lazy transpose (`transpose(It)`, `It'` or
 `PermutedDimsArray(It, (2, 1))`) of time-first `nt × nf` data, which is used as
 is, without a copy.
 """
-dedisp!(outs::AbstractVector{<:AbstractMatrix}, I::AbstractMatrix{<:Real}, plan::TreePlan) =
+treedd!(outs::AbstractVector{<:AbstractMatrix}, I::AbstractMatrix{<:Real}, plan::TreePlan) =
     _dedisp!(outs, timefirst(I), plan)
 
 """
-    dedisp(I, plan::TreePlan)
+    treedd(I, plan::TreePlan)
 
-Allocating version of [`dedisp!`](@ref). Returns a vector of
+Allocating version of [`treedd!`](@ref). Returns a vector of
 `nsamples(plan, nt, i) × ndms(plan, i)` matrices, one per level `i`; their
 eltype is `Int32` for 8-bit input, `Int64` for other integers and the input's
 own type for floats.
 """
-function dedisp(I::AbstractMatrix{T}, plan::TreePlan) where {T<:Real}
+function treedd(I::AbstractMatrix{T}, plan::TreePlan) where {T<:Real}
     nt = size(I, 2)
     outs = [Matrix{acctype(T)}(undef, max(0, nsamples(plan, nt, i)), ndms(plan, i)) for i ∈ 1:nlevels(plan)]
-    dedisp!(outs, I, plan)
+    treedd!(outs, I, plan)
 end
 
 """
     _dedisp!(outs, It, plan)
 
-[`dedisp!`](@ref) on time-first `nt × nf` data `It`. Level `i + 1` is formed
+[`treedd!`](@ref) on time-first `nt × nf` data `It`. Level `i + 1` is formed
 from the data of level `i` by summing adjacent pairs of samples.
 """
 function _dedisp!(outs::AbstractVector{<:AbstractMatrix}, It::AbstractMatrix{T}, plan::TreePlan) where {T<:Real}

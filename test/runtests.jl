@@ -158,7 +158,7 @@ end
 
         It = rand(rng, UInt8, 3000, nf)
         p = TreePlan(fₕ, Δf, nf, δt; ntree = N, regrid, nlevels = L)
-        outs = dedisp(transpose(It), p)
+        outs = treedd(transpose(It), p)
         @test eltype(outs[1]) == Int32
         @test outs == naive(It, p)
         @test outs[1] == lagsum(It, p)
@@ -166,14 +166,14 @@ end
 
     @testset "matches SIGPROC's taylor_flt: nf = $nf" for nf ∈ (2, 8, 64, 256)
         It = rand(rng, UInt8, 2000, nf)
-        out = only(dedisp(transpose(It), TreePlan(fₕ, Δf, nf, δt; regrid = false)))
+        out = only(treedd(transpose(It), TreePlan(fₕ, Δf, nf, δt; regrid = false)))
         @test out == taylor_flt(It)[1:size(out, 1), :]
     end
 
     @testset "eltype $T" for T ∈ (Bool, Int8, UInt16, Int16, Float32, Float64)
         It = rand(rng, T, 3001, 48)
         p = TreePlan(fₕ, Δf, 48, δt; nlevels = 2)
-        outs = dedisp(transpose(It), p)
+        outs = treedd(transpose(It), p)
         @test eltype(outs[1]) == eltype(outs[2]) == acctype(T)
         @test all(outs .≈ naive(It, p))
     end
@@ -183,23 +183,23 @@ end
         It = permutedims(I)
         p = TreePlan(fₕ, Δf, 64, δt; nlevels = 2)
         ref = naive(It, p)
-        @test dedisp(I, p) == ref
-        @test dedisp(view(I, :, :), p) == ref
-        @test dedisp(transpose(It), p) == ref
-        @test dedisp(It', p) == ref
-        @test dedisp(PermutedDimsArray(It, (2, 1)), p) == ref
+        @test treedd(I, p) == ref
+        @test treedd(view(I, :, :), p) == ref
+        @test treedd(transpose(It), p) == ref
+        @test treedd(It', p) == ref
+        @test treedd(PermutedDimsArray(It, (2, 1)), p) == ref
     end
 
     @testset "in-place, and the plan-free methods" begin
         I = rand(rng, UInt8, 64, 5000)
         p = TreePlan(fₕ, Δf, 64, δt; ntree = 128, dmₕ = 10.0)
-        ref = dedisp(I, p)
-        @test dedisp(I, fₕ, Δf, δt; ntree = 128, dmₕ = 10.0) == ref
+        ref = treedd(I, p)
+        @test treedd(I, fₕ, Δf, δt; ntree = 128, dmₕ = 10.0) == ref
         outs = [zeros(Int32, size(o)) for o ∈ ref]
-        @test dedisp!(outs, I, p) === outs
+        @test treedd!(outs, I, p) === outs
         @test outs == ref
         foreach(o -> fill!(o, 0), outs)
-        @test dedisp!(outs, I, fₕ, Δf, δt; ntree = 128, dmₕ = 10.0) === outs
+        @test treedd!(outs, I, fₕ, Δf, δt; ntree = 128, dmₕ = 10.0) === outs
         @test outs == ref
     end
 
@@ -207,13 +207,13 @@ end
         # Longer than one chunk of the engine, which then recomputes the overlap.
         It = rand(rng, UInt8, TreeDedispersion.chunksize(1024) + 3000, 16)
         p = TreePlan(fₕ, Δf, 16, δt; ntree = 1024, regrid = false)
-        @test only(dedisp(transpose(It), p)) == lagsum(It, p)
+        @test only(treedd(transpose(It), p)) == lagsum(It, p)
     end
 
     @testset "streaming: levels = $L, blocks of $nb" for L ∈ (1, 3), nb ∈ (1, 97, 1000, 20_000)
         I = rand(rng, Float32, 64, 20_000)
         p = TreePlan(fₕ, Δf, 64, δt; nlevels = L)
-        ref = dedisp(I, p)
+        ref = treedd(I, p)
         sd = TreeDedisperser(p)
         outs = [process!(sd, I[:, t:min(t + nb - 1, end)]) for t ∈ 1:nb:size(I, 2)]
         @test all(o -> length(o) == L, outs)
@@ -233,16 +233,16 @@ end
         sd = TreeDedisperser(p, UInt8)
         outs = [process!(sd, I[:, t:min(t + 332, end)]) for t ∈ 1:333:size(I, 2)]
         @test eltype(outs[1][1]) == Int32
-        @test [reduce(vcat, getindex.(outs, i)) for i ∈ 1:2] == dedisp(I, p)
+        @test [reduce(vcat, getindex.(outs, i)) for i ∈ 1:2] == treedd(I, p)
     end
 
     @testset "errors" begin
         p = TreePlan(fₕ, Δf, 64, δt; nlevels = 2)
-        @test_throws ArgumentError dedisp(zeros(UInt8, 64, 127), p)
-        @test size.(dedisp(zeros(UInt8, 64, 128), p)) == [(65, 64), (1, 32)]
-        @test_throws DimensionMismatch dedisp(zeros(UInt8, 32, 10_000), p)
-        @test_throws DimensionMismatch dedisp!([zeros(Int32, 10, 64), zeros(Int32, 10, 32)], zeros(UInt8, 64, 10_000), p)
-        @test_throws DimensionMismatch dedisp!([zeros(Int32, 9937, 64)], zeros(UInt8, 64, 10_000), p)
+        @test_throws ArgumentError treedd(zeros(UInt8, 64, 127), p)
+        @test size.(treedd(zeros(UInt8, 64, 128), p)) == [(65, 64), (1, 32)]
+        @test_throws DimensionMismatch treedd(zeros(UInt8, 32, 10_000), p)
+        @test_throws DimensionMismatch treedd!([zeros(Int32, 10, 64), zeros(Int32, 10, 32)], zeros(UInt8, 64, 10_000), p)
+        @test_throws DimensionMismatch treedd!([zeros(Int32, 9937, 64)], zeros(UInt8, 64, 10_000), p)
         @test_throws DimensionMismatch process!(TreeDedisperser(p), zeros(UInt8, 32, 100))
     end
 
@@ -257,7 +257,7 @@ end
             I[c, τ:(τ+w-1)] .+= 0x0a
         end
 
-        DMT = only(dedisp(I, p))
+        DMT = only(treedd(I, p))
         excess(X) = maximum(X) - sum(X) / length(X)
         t, j = Tuple(argmax(DMT))
         # A w-sample boxcar is nearly flat over ±w DM steps, each a sample of
@@ -268,7 +268,7 @@ end
 
         # Without regridding, the tree follows straight lines in frequency
         # instead of the ν⁻² sweep, and misses much of the burst at high DM.
-        lin = only(dedisp(I, TreePlan(fₕ, Δf, nf, δt; regrid = false)))
+        lin = only(treedd(I, TreePlan(fₕ, Δf, nf, δt; regrid = false)))
         k > 100 && @test excess(lin) < 0.75 * excess(DMT)
     end
 end

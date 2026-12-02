@@ -27,7 +27,7 @@ for (; nf, nt, ntree, nlevels) ∈ CASES
     It = rand(UInt8, nt, nf)
     plan = TreePlan(fₕ, Δf, nf, δt; ntree, nlevels)
     outs = [Matrix{Int32}(undef, nsamples(plan, nt, i), ndms(plan, i)) for i ∈ 1:nlevels]
-    t = @belapsed dedisp!($outs, $(transpose(It)), $plan)
+    t = @belapsed treedd!($outs, $(transpose(It)), $plan)
     # Channel-samples per DM trial that direct dedispersion would sum.
     rate = sum(nf * size(o, 1) * 2^(i - 1) * size(o, 2) for (i, o) ∈ enumerate(outs)) / t
     println(plan, ", nt = ", nt, ": ", round(1e3t; sigdigits = 3), " ms (",
