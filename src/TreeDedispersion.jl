@@ -8,8 +8,6 @@ precomputed [`TreePlan`](@ref), on whole arrays or block by block
 """
 module TreeDedispersion
 
-using LinearAlgebra: Adjoint, Transpose
-
 export TreeDedisperser, TreePlan, dedisp, dedisp!, dms, ndms, nlevels, nsamples, process!, reset!
 
 include("plan.jl")
