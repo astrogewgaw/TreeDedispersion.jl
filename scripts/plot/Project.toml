@@ -1,0 +1,6 @@
+[deps]
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+TreeDedispersion = "5e5ebbd1-75fa-416e-b343-8cebd9f4550e"
+
+[sources]
+TreeDedispersion = {path = "../.."}

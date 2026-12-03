@@ -74,6 +74,35 @@ end
 
 8-bit data is summed exactly into `Int32` outputs. Floating-point data keeps its own precision.
 
+## Example
+
+Here is the time series of **FRB 010724**, the [**Lorimer burst**](https://doi.org/10.1126/science.1147532), dedispersed by `TreeDedispersion.jl` at the trial nearest to its DM of 375 pc cm$^{-3}$. Reaching DM 500 takes three levels of the tree, and the third sums every 4 samples first, so its time series has a resolution of 4 ms:
+
+<br/>
+
+![Plot: Dedispersed time series of FRB 010724 via TreeDedispersion.jl](./assets/frb010724_treedd.png)
+
+The data are 2 seconds around the burst from beam 7 of the Parkes multibeam receiver, which recorded 96 channels of 3 MHz, from 1230 to 1518 MHz, with 1-bit samples every millisecond. The burst saturated the digitisers in beam 6, the brightest, so beam 7 is used instead. The data come from the [**Parkes archival FRB data**](https://dmc.datacentral.org.au/dataset/parkes-frbs-archival-data) released by Evan Keane, and are included in this package, whose tests also run on them, as a SIGPROC filterbank file [**here**](./test/data/frb010724.fil):
+
+```julia
+using TreeDedispersion
+
+# Skip the SIGPROC header: the data are 2000 samples of 96 8-bit channels.
+data = read("test/data/frb010724.fil")
+I = reshape(data[end-96*2000+1:end], 96, :)
+plan = TreePlan(1516.5, 288.0, 96, 1e-3; dmₕ = 500.0)
+outs = treedd(I, plan)                             # one matrix per level
+d = argmin(abs.(dms(plan, 3) .- 375.0))            # DM 373.5
+ts = outs[3][:, d]
+```
+
+The plot can be made again with [**this script**](./scripts/plot/plot_example.jl):
+
+```bash
+julia --project=scripts/plot -e 'using Pkg; Pkg.instantiate()'
+julia --project=scripts/plot scripts/plot/plot_example.jl
+```
+
 </div>
 
 [gitmoji]: https://gitmoji.dev

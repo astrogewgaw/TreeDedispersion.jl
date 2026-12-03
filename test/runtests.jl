@@ -95,6 +95,11 @@ function direct(It, dm)
     [sum(wide(It[t+delays[c], c]) for c ∈ 1:nf) for t ∈ 1:(nt-maximum(delays))]
 end
 
+# FRB 010724, the Lorimer burst: 2 s of Parkes data around the burst, at a DM
+# of 375 pc cm⁻³. After its SIGPROC header come 2000 spectra of 96 channels of
+# 3 MHz, highest first (centred at 1516.5 MHz), one every millisecond.
+lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*2000+1:end], 96, :)
+
 @testset "TreeDedispersion.jl" begin
     rng = Xoshiro(42)
 
@@ -270,5 +275,16 @@ end
         # instead of the ν⁻² sweep, and misses much of the burst at high DM.
         lin = only(treedd(I, TreePlan(fₕ, Δf, nf, δt; regrid = false)))
         k > 100 && @test excess(lin) < 0.75 * excess(DMT)
+    end
+
+    @testset "FRB 010724, the Lorimer burst" begin
+        I = lorimer()
+        p = TreePlan(1516.5, 288.0, 96, 1e-3; dmₕ = 500.0)
+        outs = treedd(I, p)
+        @test length(outs) == 3
+        # Level 3 sums every 4 samples, at DMs from 275 to 545.
+        t, d = Tuple(argmax(outs[3]))
+        @test abs(dms(p, 3)[d] - 375) ≤ 10
+        @test abs(4 * (t - 1) - 689) ≤ 4
     end
 end
