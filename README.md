@@ -76,21 +76,21 @@ end
 
 ## The shared API
 
-`TreeDedispersion` is built on [**`DedispersionBase.jl`**](../DedispersionBase), and has the same API as its sibling packages: only the names, `treedd` and `TreePlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
+`TreeDedispersion` is built on [**`DedispersionBase.jl`**](https://github.com/astrogewgaw/DedispersionBase.jl), and has the same API as its sibling packages: only the names, `treedd` and `TreePlan`, and the keywords of the plan change. Every form takes either a plain `nf × nt` matrix `I`, with the centre of its highest channel `fₕ` and its total bandwidth `Δf` (both in MHz) and its sampling time `δt` (in seconds), or a TimeDomainData `DynamicSpectrum` `spec`, which carries them, in either channel order. The latter returns `DMTransform`s, with their start time, sampling time and reference frequency set.
 
 ```julia
-plan = TreePlan(fₕ, Δf, nf, δt; kw...)               # the tree sets its own DMs
-plan = TreePlan(spec; kw...)                         # the band and sampling of a DynamicSpectrum
+plan = TreePlan(fₕ, Δf, nf, δt; kw...)  # the tree sets its own DMs
+plan = TreePlan(spec; kw...)            # the band and sampling of a DynamicSpectrum
 
-outs = treedd(I, plan)                            # I: nf × nt, highest frequency first
-outs = treedd(I, fₕ, Δf, δt; kw...)                   # building the plan on the way
-dmts = treedd(spec, plan)                         # one DMTransform per level
+outs = treedd(I, plan)                  # I: nf × nt, highest frequency first
+outs = treedd(I, fₕ, Δf, δt; kw...)     # building the plan on the way
+dmts = treedd(spec, plan)               # one DMTransform per level
 dmts = treedd(spec; kw...)
-treedd!(outs, …)                                  # in place, for every form above
+treedd!(outs, …)                        # in place, for every form above
 
-sd = Dedisperser(plan)                             # a stream, block by block
-out = process!(sd, block)                          # every output sample now ready
-reset!(sd)                                         # start a new stream
+sd = Dedisperser(plan)                  # a stream, block by block
+out = process!(sd, block)               # every output sample now ready
+reset!(sd)                              # start a new stream
 ```
 
 `dedisperse` and `dedisperse!` do the same as `treedd` and `treedd!`, for the plan of any of these packages. Delays use the dispersion constant `KDM = 4.1488064239 × 10³` MHz² pc⁻¹ cm³ s.
