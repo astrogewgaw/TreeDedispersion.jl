@@ -1,5 +1,6 @@
 """
     TreePlan(fₕ, Δf, nf, δt; regrid = true, ntree = nextpow(2, nf), dmₕ = nothing, nlevels = nothing)
+    TreePlan(spec::DynamicSpectrum; kw...)
 
 Precomputed tables for Taylor tree dedispersion of `nf` channels, sampled every
 `δt` seconds.
@@ -31,7 +32,7 @@ keeps outputs `N ÷ 2 ≤ k < N` when `i > 1`, at DMs `k * 2^(i - 1) * δdm`. Pa
 `dmₕ` to get just enough levels to reach that DM, or `nlevels` to set their
 number; the default is a single level.
 """
-struct TreePlan
+struct TreePlan <: AbstractDedispersionPlan
     nf::Int
     ntree::Int
     nstages::Int
@@ -43,9 +44,6 @@ struct TreePlan
     δdm::Float64
 end
 
-"""Dispersion constant, in MHz² pc⁻¹ cm³ s."""
-const 𝓓 = 4.1488064239e3
-
 function TreePlan(
     fₕ::Real,
     Δf::Real,
@@ -56,11 +54,7 @@ function TreePlan(
     dmₕ::Union{Nothing,Real} = nothing,
     nlevels::Union{Nothing,Integer} = nothing,
 )
-    nf ≥ 2 || throw(ArgumentError("need at least two channels, got nf = $nf"))
-    δt > 0 || throw(ArgumentError("sampling time must be positive, got δt = $δt"))
-    Δf > 0 || throw(ArgumentError("bandwidth must be positive, got Δf = $Δf"))
-    fₗ = fₕ - (nf - 1) * Δf / nf
-    fₗ > 0 || throw(ArgumentError("lowest channel frequency must be positive, got $fₗ MHz"))
+    fₗ = checkband(fₕ, Δf, nf, δt; minchans=2, strict=true)
     ntree ≥ 2 && ispow2(ntree) || throw(ArgumentError("ntree must be a power of two, at least 2, got $ntree"))
     regrid || ntree ≥ nf || throw(ArgumentError("without regridding, ntree = $ntree must be at least nf = $nf"))
     isnothing(dmₕ) || isnothing(nlevels) || throw(ArgumentError("give dmₕ or nlevels, not both"))
@@ -68,7 +62,7 @@ function TreePlan(
     isnothing(dmₕ) || dmₕ ≥ 0 || throw(ArgumentError("DMs must be non-negative, got dmₕ = $dmₕ"))
 
     N = Int(ntree)
-    freq(c) = fₕ - (c - 1) * Δf / nf
+    freq(c) = chanfreq(fₕ, Δf, nf, c)
     span = inv(fₗ)^2 - inv(fₕ)^2
     rows = regrid ? [round(Int, (inv(freq(c))^2 - inv(fₕ)^2) / span * (N - 1)) for c ∈ 1:nf] : collect(0:(nf-1))
 
@@ -94,6 +88,9 @@ function TreePlan(
     end
     TreePlan(nf, N, trailing_zeros(N), L, regrid, rows, rowptr, order, δdm)
 end
+
+"""Number of channels of `plan`."""
+nchans(plan::TreePlan) = plan.nf
 
 """Number of levels, each at twice the sampling time of the last, in `plan`."""
 nlevels(plan::TreePlan) = plan.nlevels

@@ -1,6 +1,7 @@
 using Test
 using Random
 using TreeDedispersion
+using TimeDomainData
 using TreeDedispersion: acctype
 
 const fₕ = 498.4375
@@ -219,7 +220,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         I = rand(rng, Float32, 64, 20_000)
         p = TreePlan(fₕ, Δf, 64, δt; nlevels = L)
         ref = treedd(I, p)
-        sd = TreeDedisperser(p)
+        sd = Dedisperser(p)
         outs = [process!(sd, I[:, t:min(t + nb - 1, end)]) for t ∈ 1:nb:size(I, 2)]
         @test all(o -> length(o) == L, outs)
         @test all(o -> all(size(o[i], 2) == ndms(p, i) for i ∈ 1:L), outs)
@@ -235,7 +236,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
     @testset "streaming 8-bit data" begin
         I = rand(rng, UInt8, 64, 5000)
         p = TreePlan(fₕ, Δf, 64, δt; nlevels = 2)
-        sd = TreeDedisperser(p, UInt8)
+        sd = Dedisperser(p, UInt8)
         outs = [process!(sd, I[:, t:min(t + 332, end)]) for t ∈ 1:333:size(I, 2)]
         @test eltype(outs[1][1]) == Int32
         @test [reduce(vcat, getindex.(outs, i)) for i ∈ 1:2] == treedd(I, p)
@@ -248,7 +249,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test_throws DimensionMismatch treedd(zeros(UInt8, 32, 10_000), p)
         @test_throws DimensionMismatch treedd!([zeros(Int32, 10, 64), zeros(Int32, 10, 32)], zeros(UInt8, 64, 10_000), p)
         @test_throws DimensionMismatch treedd!([zeros(Int32, 9937, 64)], zeros(UInt8, 64, 10_000), p)
-        @test_throws DimensionMismatch process!(TreeDedisperser(p), zeros(UInt8, 32, 100))
+        @test_throws DimensionMismatch process!(Dedisperser(p), zeros(UInt8, 32, 100))
     end
 
     @testset "recovers a simulated burst at DM index $k" for k ∈ (40, 170, 250)
@@ -286,5 +287,42 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         t, d = Tuple(argmax(outs[3]))
         @test abs(dms(p, 3)[d] - 375) ≤ 10
         @test abs(4 * (t - 1) - 689) ≤ 4
+    end
+
+    @testset "TimeDomainData" begin
+        I = lorimer()
+        spec = DynamicSpectrum(I; fch1=1516.5, foff=-3.0, tsamp=1e-3, tstart=52133.0,
+                               info=ObservationInfo(source="FRB 010724"))
+        p = TreePlan(spec; dmₕ=500.0)
+        ref = TreePlan(1516.5, 288.0, 96, 1e-3; dmₕ=500.0)
+        @test (p.rows, p.δdm, nlevels(p)) == (ref.rows, ref.δdm, nlevels(ref))
+
+        outs = treedd(spec, p)
+        @test outs isa Vector{<:DMTransform}
+        @test length(outs) == nlevels(p) == 3
+        for (i, (o, r)) in enumerate(zip(outs, treedd(I, p)))
+            @test parent(o) == r
+            @test dms(o) == dms(p, i)
+            @test ndms(o) == ndms(p, i)
+            @test nsamples(o) == nsamples(p, spec, i) == nsamples(p, 2000, i)
+            @test (sampletime(o), starttime(o), source(o)) == (2^(i - 1) * 1e-3, 52133.0, "FRB 010724")
+            @test reffreq(o) == 1516.5
+        end
+        t, d = Tuple(argmax(outs[3]))
+        @test abs(dms(outs[3])[d] - 375) ≤ 10
+        @test abs(times(outs[3])[t] - 0.689) ≤ 0.004
+        @test map(parent, treedd(spec; dmₕ=500.0)) == map(parent, outs)
+
+        bufs = [similar(parent(o)) for o in outs]
+        r = treedd!(bufs, spec, p)
+        @test all(parent(x) === b for (x, b) in zip(r, bufs)) && r == outs
+
+        # The same band stored lowest frequency first gives the same result.
+        up = DynamicSpectrum(reverse(I; dims=1); fch1=1231.5, foff=3.0, tsamp=1e-3)
+        @test map(parent, treedd(up, p)) == map(parent, outs)
+
+        # Data stored time-first, behind a lazy transpose.
+        tf = DynamicSpectrum(transpose(permutedims(I)); fch1=1516.5, foff=-3.0, tsamp=1e-3)
+        @test map(parent, treedd(tf, p)) == map(parent, outs)
     end
 end

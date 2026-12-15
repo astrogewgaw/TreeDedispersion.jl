@@ -12,31 +12,6 @@ that.
 chunksize(N::Int) = max(4N, 16384)
 
 """
-    rununits!(work!, nunits, scratch)
-
-Calls `work!(s, u)` for every unit of work `u ∈ 1:nunits`, claimed dynamically
-by up to `Threads.nthreads()` tasks, each with its own scratch `s = scratch()`.
-"""
-function rununits!(work!::F, nunits::Int, scratch::S) where {F,S}
-    ntasks = min(Threads.nthreads(), nunits)
-    next = Threads.Atomic{Int}(1)
-    if ntasks ≤ 1
-        claim!(work!, scratch(), next, nunits)
-    else
-        @sync for _ ∈ 1:ntasks
-            Threads.@spawn claim!(work!, scratch(), next, nunits)
-        end
-    end
-    nothing
-end
-
-function claim!(work!::F, s, next, nunits) where {F}
-    while (u = Threads.atomic_add!(next, 1)) ≤ nunits
-        work!(s, u)
-    end
-end
-
-"""
     level!(out, X, plan, i)
 
 Level `i` of the tree on the time-first `nx × nf` data `X`, at that level's
@@ -78,7 +53,7 @@ function level!(out::AbstractMatrix{A}, X::AbstractMatrix, plan::TreePlan, i::In
 end
 
 """Scratch for one task: two buffers for a tree of up to `2^r` rows."""
-treescratch(::Type{A}, r::Int) where {A} = () -> (Matrix{A}(undef, TIMETILE + (1 << r) - 1, 1 << r),
+treescratch(::Type{A}, r::Int) where {A} = _ -> (Matrix{A}(undef, TIMETILE + (1 << r) - 1, 1 << r),
     Matrix{A}(undef, TIMETILE + (1 << r) - 1, 1 << r))
 
 """
@@ -93,7 +68,7 @@ function groups!(Y::AbstractMatrix{A}, X::AbstractMatrix, plan::TreePlan, m::Int
     ny = size(Y, 1)
     ntiles = cld(ny, TIMETILE)
     ngroups = plan.ntree ÷ G
-    rununits!(ntiles * ngroups, treescratch(A, max(m, plan.nstages - m))) do (S₁, S₂), u
+    tforeach(ntiles * ngroups; scratch=treescratch(A, max(m, plan.nstages - m))) do u, (S₁, S₂)
         g = (u - 1) % ngroups
         t₀ = ((u - 1) ÷ ngroups) * TIMETILE
         cnt = min(TIMETILE, ny - t₀)
@@ -150,7 +125,7 @@ function combine!(out::AbstractMatrix{A}, Y::AbstractMatrix{A}, m::Int, n′::In
     ntiles = cld(nout, TIMETILE)
     d₀ = k₀ ÷ H                         # trees with no output k ≥ k₀ are skipped
     nd = G - d₀
-    rununits!(ntiles * nd, treescratch(A, max(m, n′))) do (S₁, S₂), u
+    tforeach(ntiles * nd; scratch=treescratch(A, max(m, n′))) do u, (S₁, S₂)
         d = d₀ + (u - 1) % nd
         t₀ = ((u - 1) ÷ nd) * TIMETILE
         cnt = min(TIMETILE, nout - t₀)
@@ -173,46 +148,10 @@ function combine!(out::AbstractMatrix{A}, Y::AbstractMatrix{A}, m::Int, n′::In
     out
 end
 
-"""
-    treedd!(outs, I, plan::TreePlan)
+allocout(plan::TreePlan, ::Type{T}, nt) where {T} =
+    [Matrix{acctype(T)}(undef, max(0, nsamples(plan, nt, i)), ndms(plan, i)) for i ∈ 1:nlevels(plan)]
 
-Tree dedispersion of the `nf × nt` dynamic spectrum `I` at every level of
-`plan`, into `outs[i]`, of size `nsamples(plan, nt, i) × ndms(plan, i)`, for
-`i ∈ 1:nlevels(plan)`. Column `j` of `outs[i]` is the time series at DM
-`dms(plan, i)[j]`.
-
-Only fully dedispersed samples are produced: every channel contributes to each.
-Runs on `Threads.nthreads()` tasks.
-
-Each channel's samples are read contiguously, so `I` is transposed first,
-unless it is a lazy transpose (`transpose(It)`, `It'` or
-`PermutedDimsArray(It, (2, 1))`) of time-first `nt × nf` data, which is used as
-is, without a copy.
-"""
-treedd!(outs::AbstractVector{<:AbstractMatrix}, I::AbstractMatrix{<:Real}, plan::TreePlan) =
-    _dedisp!(outs, timefirst(I), plan)
-
-"""
-    treedd(I, plan::TreePlan)
-
-Allocating version of [`treedd!`](@ref). Returns a vector of
-`nsamples(plan, nt, i) × ndms(plan, i)` matrices, one per level `i`; their
-eltype is `Int32` for 8-bit input, `Int64` for other integers and the input's
-own type for floats.
-"""
-function treedd(I::AbstractMatrix{T}, plan::TreePlan) where {T<:Real}
-    nt = size(I, 2)
-    outs = [Matrix{acctype(T)}(undef, max(0, nsamples(plan, nt, i)), ndms(plan, i)) for i ∈ 1:nlevels(plan)]
-    treedd!(outs, I, plan)
-end
-
-"""
-    _dedisp!(outs, It, plan)
-
-[`treedd!`](@ref) on time-first `nt × nf` data `It`. Level `i + 1` is formed
-from the data of level `i` by summing adjacent pairs of samples.
-"""
-function _dedisp!(outs::AbstractVector{<:AbstractMatrix}, It::AbstractMatrix{T}, plan::TreePlan) where {T<:Real}
+function checkio(outs::AbstractVector{<:AbstractMatrix}, It::AbstractMatrix, plan::TreePlan)
     nt, nf = size(It)
     nf == plan.nf || throw(DimensionMismatch("input has $nf channels, plan has $(plan.nf)"))
     L = nlevels(plan)
@@ -225,7 +164,18 @@ function _dedisp!(outs::AbstractVector{<:AbstractMatrix}, It::AbstractMatrix{T},
         size(outs[i]) == sz ||
             throw(DimensionMismatch("output $i has size $(size(outs[i])), expected $sz"))
     end
+    nothing
+end
 
+"""
+    dedisperse_kernel!(outs, It, plan::TreePlan)
+
+[`treedd!`](@ref) on time-first `nt × nf` data `It`, with `outs` already
+checked. Level `i + 1` is formed from the data of level `i` by summing adjacent
+pairs of samples.
+"""
+function dedisperse_kernel!(outs::AbstractVector{<:AbstractMatrix}, It::AbstractMatrix{T}, plan::TreePlan) where {T<:Real}
+    L = nlevels(plan)
     A = acctype(T)
     X = It
     for i ∈ 1:L

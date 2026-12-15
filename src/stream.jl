@@ -1,5 +1,5 @@
 """
-    TreeDedisperser(plan::TreePlan, T = Float32)
+    Dedisperser(plan::TreePlan, T = Float32) -> TreeDedisperser
 
 Tree dedispersion of a stream of data, block by block. Feed it blocks with
 [`process!`](@ref); the outputs at each level, stacked in order, are exactly
@@ -8,7 +8,7 @@ what [`treedd`](@ref) gives on the whole stream at once.
 The input samples that later outputs still need are kept between blocks, in a
 buffer of eltype `T` at level 1, and of the summing type at coarser levels.
 """
-mutable struct TreeDedisperser{T<:Real,A<:Real}
+mutable struct TreeDedisperser{T<:Real,A<:Real} <: AbstractDedisperser
     plan::TreePlan
     buf::Matrix{T}              # level 1 samples, time-first
     bufs::Vector{Matrix{A}}     # samples at levels 2, 3, …
@@ -17,35 +17,13 @@ mutable struct TreeDedisperser{T<:Real,A<:Real}
     hasodd::Vector{Bool}
 end
 
+Dedisperser(plan::TreePlan, ::Type{T} = Float32) where {T<:Real} = TreeDedisperser(plan, T)
+
 function TreeDedisperser(plan::TreePlan, ::Type{T} = Float32) where {T<:Real}
     A = acctype(T)
     L = nlevels(plan)
     TreeDedisperser{T,A}(plan, Matrix{T}(undef, 0, plan.nf), [Matrix{A}(undef, 0, plan.nf) for _ ∈ 2:L],
         zeros(Int, L), Matrix{A}(undef, plan.nf, L - 1), falses(L - 1))
-end
-
-"""
-    appendrows(buf, n, X) -> (buf, n)
-
-Appends the rows of `X` to the first `n` rows of `buf`, growing it if needed.
-"""
-function appendrows(buf::Matrix, n::Int, X::AbstractMatrix)
-    m = n + size(X, 1)
-    if m > size(buf, 1)
-        new = similar(buf, max(m, 2size(buf, 1)), size(buf, 2))
-        copyto!(view(new, 1:n, :), view(buf, 1:n, :))
-        buf = new
-    end
-    copyto!(view(buf, (n+1):m, :), X)
-    buf, m
-end
-
-"""Drops the first `used` of the `n` pending rows of `buf`."""
-function droprows!(buf::Matrix, n::Int, used::Int)
-    @inbounds for c ∈ axes(buf, 2), t ∈ 1:(n-used)
-        buf[t, c] = buf[used+t, c]
-    end
-    n - used
 end
 
 """
