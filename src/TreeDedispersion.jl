@@ -7,7 +7,7 @@ precomputed [`TreePlan`](@ref), on whole arrays or block by block
 ([`Dedisperser`](@ref)).
 
 [`treedd`](@ref) takes either a plain `nf × nt` matrix with its frequencies and
-sampling time, or a TimeDomainData `DynamicSpectrum`, which carries them and
+sampling time, or a TimeDomainRadioData `DynamicSpectrum`, which carries them and
 gives one `DMTransform` per level.
 """
 module TreeDedispersion
@@ -16,8 +16,8 @@ using DedispersionBase: @dedispersion_api, @planforms, AbstractDedispersionPlan,
     KDM as 𝓓, acctype, appendrows, chanfreq, checkband, dedisperse, dedisperse!, droprows!, tforeach,
     timefirst
 import DedispersionBase: Dedisperser, allocout, checkio, dedisperse_kernel!, process!, reset!, wrap
-using TimeDomainData: DMTransform, DynamicSpectrum, fhigh, info, sampletime, starttime
-import TimeDomainData: dms, nchans, ndms, nsamples
+using TimeDomainRadioData: DMTransform, DynamicSpectrum, fhigh, info, sampletime, starttime
+import TimeDomainRadioData: dms, nchans, ndms, nsamples
 
 export Dedisperser, TreePlan, dedisperse, dedisperse!, dms, ndms, nlevels, nsamples, process!, reset!,
     treedd, treedd!

@@ -1,7 +1,7 @@
 using Test
 using Random
 using TreeDedispersion
-using TimeDomainData
+using TimeDomainRadioData
 using TreeDedispersion: acctype
 
 const fₕ = 498.4375
@@ -289,7 +289,7 @@ lorimer() = reshape(read(joinpath(@__DIR__, "data", "frb010724.fil"))[end-96*200
         @test abs(4 * (t - 1) - 689) ≤ 4
     end
 
-    @testset "TimeDomainData" begin
+    @testset "TimeDomainRadioData" begin
         I = lorimer()
         spec = DynamicSpectrum(I; fch1=1516.5, foff=-3.0, tsamp=1e-3, tstart=52133.0,
                                info=ObservationInfo(source="FRB 010724"))
