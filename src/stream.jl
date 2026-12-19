@@ -8,7 +8,7 @@ what [`treedd`](@ref) gives on the whole stream at once.
 The input samples that later outputs still need are kept between blocks, in a
 buffer of eltype `T` at level 1, and of the summing type at coarser levels.
 """
-mutable struct TreeDedisperser{T<:Real,A<:Real} <: AbstractDedisperser
+mutable struct TreeDedisperser{T <: Real, A <: Real} <: AbstractDedisperser
     plan::TreePlan
     buf::Matrix{T}              # level 1 samples, time-first
     bufs::Vector{Matrix{A}}     # samples at levels 2, 3, …
@@ -17,13 +17,21 @@ mutable struct TreeDedisperser{T<:Real,A<:Real} <: AbstractDedisperser
     hasodd::Vector{Bool}
 end
 
-Dedisperser(plan::TreePlan, ::Type{T} = Float32) where {T<:Real} = TreeDedisperser(plan, T)
+function Dedisperser(plan::TreePlan, ::Type{T} = Float32) where {T <: Real}
+    return TreeDedisperser(plan, T)
+end
 
-function TreeDedisperser(plan::TreePlan, ::Type{T} = Float32) where {T<:Real}
+function TreeDedisperser(plan::TreePlan, ::Type{T} = Float32) where {T <: Real}
     A = acctype(T)
     L = nlevels(plan)
-    TreeDedisperser{T,A}(plan, Matrix{T}(undef, 0, plan.nf), [Matrix{A}(undef, 0, plan.nf) for _ ∈ 2:L],
-        zeros(Int, L), Matrix{A}(undef, plan.nf, L - 1), falses(L - 1))
+    return TreeDedisperser{T, A}(
+        plan,
+        Matrix{T}(undef, 0, plan.nf),
+        [Matrix{A}(undef, 0, plan.nf) for _ in 2:L],
+        zeros(Int, L),
+        Matrix{A}(undef, plan.nf, L - 1),
+        falses(L - 1),
+    )
 end
 
 """
@@ -32,21 +40,21 @@ end
 The samples of level `i + 1` that the new samples `X` at level `i` complete,
 by summing adjacent pairs; an unpaired last sample is kept for the next block.
 """
-function pairsums!(sd::TreeDedisperser{T,A}, i::Int, X::AbstractMatrix) where {T,A}
+function pairsums!(sd::TreeDedisperser{T, A}, i::Int, X::AbstractMatrix) where {T, A}
     nb, nf = size(X)
     h = sd.hasodd[i]
     m = h + nb
     D = Matrix{A}(undef, m ÷ 2, nf)
-    @inbounds for c ∈ 1:nf
-        for u ∈ 1:(m÷2)
+    @inbounds for c in 1:nf
+        for u in 1:(m ÷ 2)
             j = 2u - h                  # index in X of the pair's second sample
-            a = j == 1 ? sd.odd[c, i] : A(X[j-1, c])
+            a = j == 1 ? sd.odd[c, i] : A(X[j - 1, c])
             D[u, c] = a + A(X[j, c])
         end
         isodd(m) && nb > 0 && (sd.odd[c, i] = A(X[nb, c]))
     end
     sd.hasodd[i] = isodd(m)
-    D
+    return D
 end
 
 """
@@ -57,22 +65,23 @@ data) to the stream, and returns every output sample that can now be fully
 dedispersed: a vector with one matrix per level, each with one column per DM,
 and possibly no rows.
 """
-function process!(sd::TreeDedisperser{T,A}, I::AbstractMatrix{<:Real}) where {T,A}
+function process!(sd::TreeDedisperser{T, A}, I::AbstractMatrix{<:Real}) where {T, A}
     plan = sd.plan
     It = timefirst(I)
     nf = size(It, 2)
-    nf == plan.nf || throw(DimensionMismatch("input has $nf channels, plan has $(plan.nf)"))
+    nf == plan.nf ||
+        throw(DimensionMismatch("input has $nf channels, plan has $(plan.nf)"))
 
     L = nlevels(plan)
     outs = Vector{Matrix{A}}(undef, L)
     new = It
-    for i ∈ 1:L
+    for i in 1:L
         if i == 1
             sd.buf, n = appendrows(sd.buf, sd.ns[1], new)
             buf = sd.buf
         else
-            sd.bufs[i-1], n = appendrows(sd.bufs[i-1], sd.ns[i], new)
-            buf = sd.bufs[i-1]
+            sd.bufs[i - 1], n = appendrows(sd.bufs[i - 1], sd.ns[i], new)
+            buf = sd.bufs[i - 1]
         end
         nout = max(0, n - (plan.ntree - 1))
         outs[i] = Matrix{A}(undef, nout, ndms(plan, i))
@@ -80,7 +89,7 @@ function process!(sd::TreeDedisperser{T,A}, I::AbstractMatrix{<:Real}) where {T,
         sd.ns[i] = droprows!(buf, n, nout)
         i < L && (new = pairsums!(sd, i, new))
     end
-    outs
+    return outs
 end
 
 """
@@ -91,5 +100,5 @@ Drops the pending samples, to start a new stream.
 function reset!(sd::TreeDedisperser)
     fill!(sd.ns, 0)
     fill!(sd.hasodd, false)
-    sd
+    return sd
 end

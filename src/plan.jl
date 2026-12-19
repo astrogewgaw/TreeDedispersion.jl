@@ -1,5 +1,8 @@
 """
-    TreePlan(fₕ, Δf, nf, δt; regrid = true, ntree = nextpow(2, nf), dmₕ = nothing, nlevels = nothing)
+    TreePlan(
+        fₕ, Δf, nf, δt; regrid = true, ntree = nextpow(2, nf), dmₕ = nothing,
+        nlevels = nothing
+    )
     TreePlan(spec::DynamicSpectrum; kw...)
 
 Precomputed tables for Taylor tree dedispersion of `nf` channels, sampled every
@@ -45,32 +48,49 @@ struct TreePlan <: AbstractDedispersionPlan
 end
 
 function TreePlan(
-    fₕ::Real,
-    Δf::Real,
-    nf::Integer,
-    δt::Real;
-    regrid::Bool = true,
-    ntree::Integer = nextpow(2, max(nf, 2)),
-    dmₕ::Union{Nothing,Real} = nothing,
-    nlevels::Union{Nothing,Integer} = nothing,
-)
-    fₗ = checkband(fₕ, Δf, nf, δt; minchans=2, strict=true)
-    ntree ≥ 2 && ispow2(ntree) || throw(ArgumentError("ntree must be a power of two, at least 2, got $ntree"))
-    regrid || ntree ≥ nf || throw(ArgumentError("without regridding, ntree = $ntree must be at least nf = $nf"))
-    isnothing(dmₕ) || isnothing(nlevels) || throw(ArgumentError("give dmₕ or nlevels, not both"))
-    isnothing(nlevels) || nlevels ≥ 1 || throw(ArgumentError("need at least one level, got nlevels = $nlevels"))
-    isnothing(dmₕ) || dmₕ ≥ 0 || throw(ArgumentError("DMs must be non-negative, got dmₕ = $dmₕ"))
+        fₕ::Real,
+        Δf::Real,
+        nf::Integer,
+        δt::Real;
+        regrid::Bool = true,
+        ntree::Integer = nextpow(2, max(nf, 2)),
+        dmₕ::Union{Nothing, Real} = nothing,
+        nlevels::Union{Nothing, Integer} = nothing,
+    )
+    fₗ = checkband(fₕ, Δf, nf, δt; minchans = 2, strict = true)
+    ntree ≥ 2 && ispow2(ntree) ||
+        throw(ArgumentError("ntree must be a power of two, at least 2, got $ntree"))
+    regrid ||
+        ntree ≥ nf ||
+        throw(
+        ArgumentError(
+            "without regridding, ntree = $ntree must be at least nf = $nf"
+        ),
+    )
+    isnothing(dmₕ) ||
+        isnothing(nlevels) ||
+        throw(ArgumentError("give dmₕ or nlevels, not both"))
+    isnothing(nlevels) ||
+        nlevels ≥ 1 ||
+        throw(ArgumentError("need at least one level, got nlevels = $nlevels"))
+    isnothing(dmₕ) ||
+        dmₕ ≥ 0 ||
+        throw(ArgumentError("DMs must be non-negative, got dmₕ = $dmₕ"))
 
     N = Int(ntree)
     freq(c) = chanfreq(fₕ, Δf, nf, c)
     span = inv(fₗ)^2 - inv(fₕ)^2
-    rows = regrid ? [round(Int, (inv(freq(c))^2 - inv(fₕ)^2) / span * (N - 1)) for c ∈ 1:nf] : collect(0:(nf-1))
+    rows = if regrid
+        [round(Int, (inv(freq(c))^2 - inv(fₕ)^2) / span * (N - 1)) for c in 1:nf]
+    else
+        collect(0:(nf - 1))
+    end
 
     order = sortperm(rows)                  # stable, so channels keep their order
     rowptr = zeros(Int, N + 1)
     rowptr[1] = 1
-    for r ∈ rows
-        rowptr[r+2] += 1
+    for r in rows
+        rowptr[r + 2] += 1
     end
     cumsum!(rowptr, rowptr)
 
@@ -86,7 +106,7 @@ function TreePlan(
         end
         L
     end
-    TreePlan(nf, N, trailing_zeros(N), L, regrid, rows, rowptr, order, δdm)
+    return TreePlan(nf, N, trailing_zeros(N), L, regrid, rows, rowptr, order, δdm)
 end
 
 """Number of channels of `plan`."""
@@ -111,7 +131,9 @@ ndms(plan::TreePlan, i::Integer = 1) = plan.ntree - kmin(plan, i)
 
 DMs (pc cm⁻³) of the outputs at level `i` of `plan`, one per column.
 """
-dms(plan::TreePlan, i::Integer = 1) = (kmin(plan, i):(plan.ntree-1)) .* (2^(i - 1) * plan.δdm)
+function dms(plan::TreePlan, i::Integer = 1)
+    return (kmin(plan, i):(plan.ntree - 1)) .* (2^(i - 1) * plan.δdm)
+end
 
 """
     nsamples(plan, nt, i = 1)
@@ -120,10 +142,24 @@ Number of fully dedispersed output samples at level `i` from `nt` input
 samples: the number of whole samples there, `fld(nt, 2^(i - 1))`, less the
 largest lag in the tree, `ntree - 1`.
 """
-nsamples(plan::TreePlan, nt::Integer, i::Integer = 1) = fld(nt, 2^(i - 1)) - (plan.ntree - 1)
+function nsamples(plan::TreePlan, nt::Integer, i::Integer = 1)
+    return fld(nt, 2^(i - 1)) - (plan.ntree - 1)
+end
 
 function Base.show(io::IO, plan::TreePlan)
-    print(io, "TreePlan(", plan.nf, " channels in ", plan.ntree, " rows",
-        plan.regrid ? ", regridded" : "", ", ", plan.nlevels, plan.nlevels == 1 ? " level" : " levels",
-        ", DMs up to ", last(dms(plan, plan.nlevels)), ")")
+    return print(
+        io,
+        "TreePlan(",
+        plan.nf,
+        " channels in ",
+        plan.ntree,
+        " rows",
+        plan.regrid ? ", regridded" : "",
+        ", ",
+        plan.nlevels,
+        plan.nlevels == 1 ? " level" : " levels",
+        ", DMs up to ",
+        last(dms(plan, plan.nlevels)),
+        ")",
+    )
 end

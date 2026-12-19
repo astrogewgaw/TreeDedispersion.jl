@@ -11,11 +11,19 @@
 
 Number of fully dedispersed samples at level `i` of `plan` from `spec`.
 """
-nsamples(plan::TreePlan, spec::DynamicSpectrum, i::Integer = 1) = nsamples(plan, nsamples(spec), i)
+function nsamples(plan::TreePlan, spec::DynamicSpectrum, i::Integer = 1)
+    return nsamples(plan, nsamples(spec), i)
+end
 
-wrap(outs::AbstractVector{<:AbstractMatrix}, spec::DynamicSpectrum, plan::TreePlan) = [
-    DMTransform(outs[i], dms(plan, i), 2^(i - 1) * sampletime(spec), starttime(spec), info(spec),
-                fhigh(spec))
-    for i ∈ eachindex(outs)
-]
-
+function wrap(outs::AbstractVector{<:AbstractMatrix}, spec::DynamicSpectrum, plan::TreePlan)
+    return [
+        DMTransform(
+            outs[i],
+            dms(plan, i),
+            2^(i - 1) * sampletime(spec),
+            starttime(spec),
+            info(spec),
+            fhigh(spec),
+        ) for i in eachindex(outs)
+    ]
+end
